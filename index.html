@@ -1261,6 +1261,64 @@
         /* =========================================================================
            9. MAIN APP ROUTER & LOGIN SCREEN
            ========================================================================= */
+        function renderClearanceStaffDashboard(role) {
+    const normalizedRole = role === 'wing' ? 'wing_head' : role;
+    const prev = { linen: null, library: 'linen', wing_head: 'library', housing: 'wing_head' }[normalizedRole];
+    const stepAliases = {
+        linen: ['linen', 'step1'],
+        library: ['library', 'step2'],
+        wing_head: ['wing_head', 'wing', 'step3'],
+        housing: ['housing', 'step4']
+    };
+
+    const getStepSafe = (c, stepKey) => {
+        if (!c || !stepKey) return { status: 'pending' };
+        if (!c.steps || typeof c.steps !== 'object') c.steps = {};
+        const keys = stepAliases[stepKey] || [stepKey];
+        for (const k of keys) {
+            if (c.steps[k] && typeof c.steps[k] === 'object') {
+                if (!c.steps[stepKey]) c.steps[stepKey] = c.steps[k];
+                return c.steps[k];
+            }
+        }
+        c.steps[stepKey] = { status: 'pending' };
+        return c.steps[stepKey];
+    };
+
+    const list = Array.isArray(clearancesList) ? clearancesList : [];
+    const eligible = list.filter(c => c && (!prev || getStepSafe(c, prev).status === 'approved'));
+
+    return `<div class="space-y-4 animate-fade">
+        <div class="iq-gradient text-white rounded-3xl p-5 shadow">
+            <h2 class="text-lg font-black">${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2>
+            <p class="text-xs text-amber-300 font-bold">${currentLang === 'ar' ? currentUser.data.deptAr : currentUser.data.deptEn}</p>
+        </div>
+        <div class="space-y-3">
+            ${eligible.length ? eligible.map(c => {
+                const st = getStepSafe(c, normalizedRole);
+                return `<div class="bg-white rounded-2xl p-4 border border-purple-100 space-y-3 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <p class="font-black text-purple-950 text-sm">${c.studentNameAr || c.studentName || '—'}</p>
+                            <p class="text-slate-500">${c.regNo || ''} | ${getText('wing')} ${c.wing || '-'}-${c.room || '-'}</p>
+                        </div>
+                        <span class="px-3 py-1 rounded-xl font-black ${st.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : st.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}">
+                            ${st.status === 'approved' ? getText('approvedStatus') : st.status === 'rejected' ? getText('rejectedStatus') : getText('pendingStatus')}
+                        </span>
+                    </div>
+                    ${normalizedRole === 'wing_head' && st.status !== 'approved' ? `<div class="flex flex-col gap-1.5 bg-purple-50 p-3 rounded-xl font-bold">
+                        <label class="flex items-center gap-2"><input type="checkbox" id="eq_${c.id}" class="accent-purple-800"> ${getText('step3EquipCheck')}</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" id="ky_${c.id}" class="accent-purple-800"> ${getText('step3KeyCheck')}</label>
+                    </div>` : ''}
+                    ${st.status !== 'approved' ? `<div class="flex gap-2">
+                        <button onclick="decideClearanceStep('${c.id}','${normalizedRole}','approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">${getText('actionApprove')}</button>
+                        <button onclick="decideClearanceStep('${c.id}','${normalizedRole}','rejected')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-xl">${getText('actionReject')}</button>
+                    </div>` : ''}
+                </div>`;
+            }).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`}
+        </div>
+    </div>`;
+}
         function renderApp() {
             const root = document.getElementById('app-root');
             const adminControls = document.getElementById('admin-header-controls');
