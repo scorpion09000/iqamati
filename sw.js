@@ -1,21 +1,30 @@
 /* =========================================================================
-   Service Worker لمنصة إقامتي — مسح الذاكرة المؤقتة القديمة وجلب أحدث نسخة فوراً
+   Service Worker لمنصة إقامتي (PWA)
+   يُفعّل التثبيت الأصلي على أندرويد (WebAPK) مع أولوية الشبكة لجلب التحديثات فوراً
    ========================================================================= */
-self.addEventListener('install', () => {
+const CACHE_NAME = 'iqamati-pwa-v1';
+
+// تثبيت Service Worker وتفعيله فوراً
+self.addEventListener('install', (event) => {
     self.skipWaiting();
 });
 
+// تنظيف أي ذاكرة تخزين مؤقت قديمة
 self.addEventListener('activate', (event) => {
     event.waitUntil(
-        caches.keys()
-            .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
-            .then(() => self.clients.claim())
+        caches.keys().then((keys) =>
+            Promise.all(
+                keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+            )
+        )
     );
+    self.clients.claim();
 });
 
+// استراتيجية Network-First لضمان ظهور أحدث نسخة من التطبيق والبيانات دائماً
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     event.respondWith(
-        fetch(event.request, { cache: 'no-store' }).catch(() => fetch(event.request))
+        fetch(event.request).catch(() => caches.match(event.request))
     );
 });
