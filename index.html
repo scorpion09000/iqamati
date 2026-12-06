@@ -1633,56 +1633,65 @@
             setStoredData('iq_psych_contact', psychContact); showToast(currentLang === 'ar' ? 'تم حفظ صفحة الفيسبوك ورقم الواتساب بنجاح' : 'Saved'); renderApp();
         }
         function renderClinicDoctorDashboard(role) {
-            const specKey = Object.keys(CLINIC_SPECIALTIES).find(k => CLINIC_SPECIALTIES[k].role === role) || 'general';
-            const spec = CLINIC_SPECIALTIES[specKey], myList = clinicList.filter(c => c.specialty === specKey), pContact = psychContact || defaultPsychContact;
-            return `<div class="space-y-5 animate-fade">
-                <div class="iq-gradient text-white rounded-3xl p-5 shadow flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 class="text-lg font-black"><i class="fa-solid ${spec.icon} text-amber-300 me-1.5"></i> ${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2><p class="text-xs text-purple-100 font-bold mt-0.5">${currentLang === 'ar' ? 'فضاء طبي سري ومستقل — يظهر فيه مواعيد تخصصك فقط' : 'Confidential independent clinic portal'}</p></div>
-                    <span class="bg-white/15 border border-white/25 px-3.5 py-1.5 rounded-xl text-xs font-black">${currentLang === 'ar' ? 'المواعيد:' : 'Appointments:'} ${myList.length}</span>
+            // توحيد مسمّى الصلاحية وخريطة المراحل السابقة مع دعم الأسماء البديلة (مثل wing أو step1..step4)
+            const normalizedRole = role === 'wing' ? 'wing_head' : role;
+            const prev = { linen: null, library: 'linen', wing_head: 'library', housing: 'wing_head' }[normalizedRole];
+            const stepAliases = {
+                linen: ['linen', 'step1'],
+                library: ['library', 'step2'],
+                wing_head: ['wing_head', 'wing', 'step3'],
+                housing: ['housing', 'step4']
+            };
+
+            // دالة قراءة آمنة لحالة كل مرحلة تمنع خطأ Cannot read properties of undefined
+            const getStepSafe = (c, stepKey) => {
+                if (!c || !stepKey) return { status: 'pending' };
+                if (!c.steps || typeof c.steps !== 'object') c.steps = {};
+                const keys = stepAliases[stepKey] || [stepKey];
+                for (const k of keys) {
+                    if (c.steps[k] && typeof c.steps[k] === 'object') {
+                        if (!c.steps[stepKey]) c.steps[stepKey] = c.steps[k];
+                        return c.steps[k];
+                    }
+                }
+                c.steps[stepKey] = { status: 'pending' };
+                return c.steps[stepKey];
+            };
+
+            const list = Array.isArray(clearancesList) ? clearancesList : [];
+            const eligible = list.filter(c => c && (!prev || getStepSafe(c, prev).status === 'approved'));
+
+            return `<div class="space-y-4 animate-fade">
+                <div class="iq-gradient text-white rounded-3xl p-5 shadow">
+                    <h2 class="text-lg font-black">${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2>
+                    <p class="text-xs text-amber-300 font-bold">${currentLang === 'ar' ? currentUser.data.deptAr : currentUser.data.deptEn}</p>
                 </div>
-                ${role === 'clinic_psych' ? `<div class="bg-white rounded-3xl p-5 border-2 border-fuchsia-200 shadow-sm space-y-3 text-xs"><h3 class="font-black text-fuchsia-950 text-sm"><i class="fa-brands fa-whatsapp text-emerald-600 me-1"></i> ${currentLang === 'ar' ? 'صفحة الفيسبوك ورقم الواتساب (تظهر للطالبات في قسم العيادة)' : 'Facebook Page & WhatsApp Number'}</h3><form onsubmit="savePsychologistContact(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"><input id="psych-fb-input" type="url" value="${pContact.facebook || ''}" placeholder="https://facebook.com/..." class="px-3.5 py-2.5 rounded-xl border border-fuchsia-200 font-bold"><input id="psych-wa-input" type="text" value="${pContact.whatsapp || ''}" placeholder="0550123456" class="px-3.5 py-2.5 rounded-xl border border-fuchsia-200 font-bold" dir="ltr"><button type="submit" class="iq-gradient text-white font-black py-2.5 rounded-xl">${getText('save')}</button></form></div>` : ''}
-                <div class="space-y-3">${myList.length ? myList.map(c => `<div class="bg-white rounded-3xl p-4 border border-purple-100 shadow-sm text-xs space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><p class="font-black text-purple-950 text-sm">${c.studentNameAr} <span class="text-fuchsia-700">(${c.wing}-${c.room})</span></p><p class="text-slate-500">${c.regNo} • ${c.createdAt}</p></div><span class="px-2.5 py-1 rounded-xl font-black text-[11px] ${c.urgency === 'مستعجل' ? 'bg-rose-100 text-rose-700' : 'bg-purple-100 text-purple-900'}">${c.urgency}</span></div><div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 font-semibold text-slate-700">${c.note}</div><div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><input id="cl_time_${c.id}" type="text" value="${c.appointmentTime || ''}" placeholder="${currentLang === 'ar' ? 'تحديد الموعد (مثال: غداً 10:30)' : 'Appointment time'}" class="px-3 py-2 rounded-xl border border-purple-200 font-bold"><input id="cl_reply_${c.id}" type="text" value="${c.doctorReply || ''}" placeholder="${currentLang === 'ar' ? 'رد أو توجيه للطالبة' : 'Doctor note'}" class="px-3 py-2 rounded-xl border border-purple-200 font-bold"><div class="flex gap-1.5"><button onclick="updateClinicAppointment('${c.id}','confirmed')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2 rounded-xl">${currentLang === 'ar' ? 'تأكيد' : 'Confirm'}</button><button onclick="updateClinicAppointment('${c.id}','completed')" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-black py-2 rounded-xl">${currentLang === 'ar' ? 'تم الفحص' : 'Done'}</button><button onclick="updateClinicAppointment('${c.id}','rejected')" class="bg-rose-100 hover:bg-rose-200 text-rose-700 font-black px-3 py-2 rounded-xl">${currentLang === 'ar' ? 'تأجيل' : 'Defer'}</button></div></div></div>`).join('') : `<div class="bg-white rounded-3xl p-8 text-center text-xs font-bold text-slate-400">${getText('noDataYet')}</div>`}</div>
+                <div class="space-y-3">
+                    ${eligible.length ? eligible.map(c => {
+                        const st = getStepSafe(c, normalizedRole);
+                        return `<div class="bg-white rounded-2xl p-4 border border-purple-100 space-y-3 text-xs">
+                            <div class="flex items-center justify-between gap-2">
+                                <div>
+                                    <p class="font-black text-purple-950 text-sm">${c.studentNameAr || c.studentName || '—'}</p>
+                                    <p class="text-slate-500">${c.regNo || ''} | ${getText('wing')} ${c.wing || '-'}-${c.room || '-'}</p>
+                                </div>
+                                <span class="px-3 py-1 rounded-xl font-black ${st.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : st.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}">
+                                    ${st.status === 'approved' ? getText('approvedStatus') : st.status === 'rejected' ? getText('rejectedStatus') : getText('pendingStatus')}
+                                </span>
+                            </div>
+                            ${normalizedRole === 'wing_head' && st.status !== 'approved' ? `<div class="flex flex-col gap-1.5 bg-purple-50 p-3 rounded-xl font-bold">
+                                <label class="flex items-center gap-2"><input type="checkbox" id="eq_${c.id}" class="accent-purple-800"> ${getText('step3EquipCheck')}</label>
+                                <label class="flex items-center gap-2"><input type="checkbox" id="ky_${c.id}" class="accent-purple-800"> ${getText('step3KeyCheck')}</label>
+                            </div>` : ''}
+                            ${st.status !== 'approved' ? `<div class="flex gap-2">
+                                <button onclick="decideClearanceStep('${c.id}','${normalizedRole}','approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">${getText('actionApprove')}</button>
+                                <button onclick="decideClearanceStep('${c.id}','${normalizedRole}','rejected')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-xl">${getText('actionReject')}</button>
+                            </div>` : ''}
+                        </div>`;
+                    }).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`}
+                </div>
             </div>`;
         }
-
-        function updateGuestStatus(id, status) { const i = guestsList.findIndex(g => g.id === id); if (i !== -1) { guestsList[i].status = status; setStoredData('iq_guests', guestsList); showToast(currentLang === 'ar' ? 'تم تحديث حالة طلب الاستضافة' : 'Updated'); renderApp(); } }
-        function renderDirectorDashboard() {
-            const tabs = [{ id: 'guests', label: getText('directorTabGuests') }, { id: 'clearance', label: getText('directorTabClearance') }, { id: 'maint', label: getText('directorTabMaint') }, { id: 'shower', label: getText('directorTabShower') }, { id: 'students', label: getText('directorTabStudents') }];
-            let content = '';
-            if (currentDirectorTab === 'guests') content = guestsList.length ? guestsList.map(g => `<div class="bg-white rounded-2xl p-4 border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"><div><p class="font-black text-purple-950 text-sm">${g.guestName} <span class="text-fuchsia-700">(${g.studentNameAr} - ${g.wing}-${g.room})</span></p><p class="text-slate-500 mt-0.5">${g.checkIn} ⟶ ${g.checkOut} | ${g.docNum} | ${g.reason}</p></div><div class="flex items-center gap-2">${g.status === 'pending' ? `<button onclick="updateGuestStatus('${g.id}','approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl">${getText('actionApprove')}</button><button onclick="updateGuestStatus('${g.id}','rejected')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-1.5 rounded-xl">${getText('actionReject')}</button>` : `<span class="px-3 py-1 rounded-xl font-black ${g.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${g.status === 'approved' ? getText('approvedStatus') : getText('rejectedStatus')}</span>`}</div></div>`).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`;
-            else if (currentDirectorTab === 'clearance') content = clearancesList.length ? clearancesList.map(c => `<div class="bg-white rounded-2xl p-4 border border-purple-100 text-xs flex flex-wrap items-center justify-between gap-2"><p class="font-black text-purple-950">${c.studentNameAr} (${c.regNo} - ${c.wing}-${c.room})</p><div class="flex flex-wrap gap-1.5 font-bold"><span class="px-2 py-1 rounded-lg ${c.steps.linen.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100'}">البياضة</span><span class="px-2 py-1 rounded-lg ${c.steps.library.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100'}">المكتبة</span><span class="px-2 py-1 rounded-lg ${c.steps.wing_head.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100'}">الجناح</span><span class="px-2 py-1 rounded-lg ${c.steps.housing.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100'}">الإيواء</span></div></div>`).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`;
-            else if (currentDirectorTab === 'maint') content = maintList.length ? maintList.map(m => `<div class="bg-white rounded-2xl p-4 border border-purple-100 text-xs flex justify-between gap-2"><div><p class="font-black text-purple-950">${m.studentNameAr} (${m.wing}-${m.room})</p><p class="text-slate-600">${m.description}</p></div><span class="px-2.5 py-1 rounded-xl font-bold h-fit bg-purple-100 text-purple-900">${m.status}</span></div>`).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`;
-            else if (currentDirectorTab === 'shower') content = showerBookings.length ? showerBookings.map(b => `<div class="bg-white rounded-2xl p-3 border border-purple-100 text-xs flex justify-between"><span class="font-black text-purple-950">#${b.ticketNo} - ${b.studentNameAr} (${b.wing}-${b.room})</span><span class="font-bold text-slate-500">${b.status}</span></div>`).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`;
-            else content = studentsList.slice(0, 120).map(s => `<div class="bg-white rounded-2xl p-3 border border-purple-100 text-xs flex justify-between"><span class="font-black text-purple-950">${s.nameAr} (${s.regNo})</span><span class="font-bold text-purple-700">${s.wing}-${s.room}</span></div>`).join('');
-            return `<div class="space-y-4 animate-fade"><div class="iq-gradient text-white rounded-3xl p-5 shadow"><h2 class="text-lg font-black">${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2><p class="text-xs text-amber-300 font-bold mt-1">${getText('directorApprovalBadge')}</p></div><div class="flex flex-wrap gap-2">${tabs.map(t => `<button onclick="currentDirectorTab='${t.id}'; renderApp()" class="px-4 py-2 rounded-xl text-xs font-black transition ${currentDirectorTab === t.id ? 'iq-gradient text-white shadow' : 'bg-white border border-purple-100 text-purple-900'}">${t.label}</button>`).join('')}</div><div class="space-y-2.5">${content}</div></div>`;
-        }
-
-        function markShowerServed(id) { const i = showerBookings.findIndex(b => b.id === id); if (i !== -1) { showerBookings[i].status = 'served'; setStoredData('iq_shower_bookings', showerBookings); renderApp(); } }
-        function resetShowerQueue() { showerBookings = []; setStoredData('iq_shower_bookings', []); showToast(currentLang === 'ar' ? 'تم تصفير قائمة المرش' : 'Queue reset'); renderApp(); }
-        function renderShowerStaffDashboard() {
-            const stState = getShowerBookingState(), schedule = (showerSettings && Array.isArray(showerSettings.schedule)) ? showerSettings.schedule : defaultShowerSettings.schedule;
-            return `<div class="space-y-5 animate-fade"><div class="iq-gradient text-white rounded-3xl p-5 shadow flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h2 class="text-lg font-black">${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2><p class="text-xs text-amber-300 font-bold mt-0.5">${stState.isOpen ? getText('showerStatusOpen') : getText('showerStatusClosed')}</p></div><button onclick="resetShowerQueue()" class="bg-rose-600 hover:bg-rose-700 text-white font-black px-4 py-2.5 rounded-xl text-xs shadow"><i class="fa-solid fa-rotate-right me-1"></i> ${getText('showerResetQueueBtn')}</button></div><div class="bg-white rounded-3xl p-5 border border-purple-100 shadow-sm space-y-3"><h3 class="font-black text-purple-950 text-sm">${getText('showerQueueTitle')} (${showerBookings.length})</h3>${showerBookings.length ? showerBookings.map(b => `<div class="p-3.5 rounded-2xl border ${b.status === 'served' ? 'bg-emerald-50/50 border-emerald-200' : 'bg-purple-50/40 border-purple-100'} flex items-center justify-between gap-2 text-xs"><div><p class="font-black text-purple-950">#${b.ticketNo} — ${b.studentNameAr}</p><p class="text-slate-500">${b.regNo} | ${b.wing}-${b.room} | ${b.bookedAt}</p></div>${b.status === 'waiting' ? `<button onclick="markShowerServed('${b.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black px-3 py-2 rounded-xl">${getText('showerMarkServedBtn')}</button>` : `<span class="bg-emerald-100 text-emerald-800 font-black px-3 py-1 rounded-xl">${getText('showerServedBadge')}</span>`}</div>`).join('') : `<p class="text-center text-xs text-slate-400 py-4">${getText('noDataYet')}</p>`}</div></div>`;
-        }
-
-        function updateMaintStatus(id, status) { const i = maintList.findIndex(m => m.id === id); if (i !== -1) { maintList[i].status = status; setStoredData('iq_maint', maintList); showToast(currentLang === 'ar' ? 'تم تحديث حالة الصيانة' : 'Updated'); renderApp(); } }
-        function renderMaintenanceStaffDashboard() {
-            return `<div class="space-y-4 animate-fade"><div class="iq-gradient text-white rounded-3xl p-5 shadow"><h2 class="text-lg font-black">${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2></div><div class="space-y-3">${maintList.length ? maintList.map(m => `<div class="bg-white rounded-2xl p-4 border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"><div><p class="font-black text-purple-950">${m.studentNameAr} (${m.wing}-${m.room}) — ${m.category}</p><p class="text-slate-600 mt-1">${m.description}</p></div><div class="flex gap-1.5"><button onclick="updateMaintStatus('${m.id}','in_progress')" class="bg-blue-600 text-white font-bold px-3 py-1.5 rounded-xl">${getText('statusInProgress')}</button><button onclick="updateMaintStatus('${m.id}','completed')" class="bg-emerald-600 text-white font-bold px-3 py-1.5 rounded-xl">${getText('statusCompleted')}</button></div></div>`).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`}</div></div>`;
-        }
-
-        function decideClearanceStep(clrId, role, decision) {
-            const idx = clearancesList.findIndex(c => c.id === clrId); if (idx === -1) return;
-            if (role === 'wing_head' && decision === 'approved') {
-                if (!document.getElementById('eq_' + clrId)?.checked || !document.getElementById('ky_' + clrId)?.checked) { showToast(currentLang === 'ar' ? 'يرجى تأكيد سلامة الغرفة وتسليم المفتاح أولاً' : 'Confirm equipment & key first', 'error'); return; }
-                clearancesList[idx].steps.wing_head.equipOk = true; clearancesList[idx].steps.wing_head.keyReturned = true;
-            }
-            clearancesList[idx].steps[role].status = decision; setStoredData('iq_clearances', clearancesList); showToast(currentLang === 'ar' ? 'تم تسجيل القرار بنجاح' : 'Decision saved'); renderApp();
-        }
-        function renderClearanceStaffDashboard(role) {
-            const prev = { linen: null, library: 'linen', wing_head: 'library', housing: 'wing_head' }[role];
-            const eligible = clearancesList.filter(c => !prev || c.steps[prev].status === 'approved');
-            return `<div class="space-y-4 animate-fade"><div class="iq-gradient text-white rounded-3xl p-5 shadow"><h2 class="text-lg font-black">${currentLang === 'ar' ? currentUser.data.nameAr : currentUser.data.nameEn}</h2><p class="text-xs text-amber-300 font-bold">${currentLang === 'ar' ? currentUser.data.deptAr : currentUser.data.deptEn}</p></div><div class="space-y-3">${eligible.length ? eligible.map(c => { const st = c.steps[role]; return `<div class="bg-white rounded-2xl p-4 border border-purple-100 space-y-3 text-xs"><div class="flex items-center justify-between gap-2"><div><p class="font-black text-purple-950 text-sm">${c.studentNameAr}</p><p class="text-slate-500">${c.regNo} | ${getText('wing')} ${c.wing}-${c.room}</p></div><span class="px-3 py-1 rounded-xl font-black ${st.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : st.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900'}">${st.status === 'approved' ? getText('approvedStatus') : st.status === 'rejected' ? getText('rejectedStatus') : getText('pendingStatus')}</span></div>${role === 'wing_head' && st.status !== 'approved' ? `<div class="flex flex-col gap-1.5 bg-purple-50 p-3 rounded-xl font-bold"><label class="flex items-center gap-2"><input type="checkbox" id="eq_${c.id}" class="accent-purple-800"> ${getText('step3EquipCheck')}</label><label class="flex items-center gap-2"><input type="checkbox" id="ky_${c.id}" class="accent-purple-800"> ${getText('step3KeyCheck')}</label></div>` : ''}${st.status !== 'approved' ? `<div class="flex gap-2"><button onclick="decideClearanceStep('${c.id}','${role}','approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl">${getText('actionApprove')}</button><button onclick="decideClearanceStep('${c.id}','${role}','rejected')" class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-xl">${getText('actionReject')}</button></div>` : ''}</div>`; }).join('') : `<p class="text-center text-xs text-slate-400 py-6">${getText('noDataYet')}</p>`}</div></div>`;
-        }
-
         /* =========================================================================
            13. SUPER ADMIN DASHBOARD
            ========================================================================= */
